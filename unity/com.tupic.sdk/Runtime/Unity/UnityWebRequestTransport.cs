@@ -26,9 +26,12 @@ namespace Tupic.Unity
             }
             foreach (var h in request.Headers) req.SetRequestHeader(h.Key, h.Value);
             var reg = ct.Register(() => { req.Abort(); tcs.TrySetCanceled(); });
+            var done = false;
             req.SendWebRequest().completed += _ =>
             {
+                done = true;
                 reg.Dispose();
+                request.UploadProgress?.Invoke(1f);
                 var result = new HttpResult
                 {
                     Status = (int)req.responseCode,
@@ -40,7 +43,18 @@ namespace Tupic.Unity
                 req.Dispose();
                 tcs.TrySetResult(result);
             };
+            if (request.UploadProgress != null) ReportProgress(req, request.UploadProgress, () => done);
             return tcs.Task;
+        }
+
+        static async void ReportProgress(UnityWebRequest req, System.Action<float> report, System.Func<bool> done)
+        {
+            while (!done())
+            {
+                try { report(req.uploadProgress); }
+                catch (System.Exception) { return; }  // the request was disposed
+                await Task.Delay(200);
+            }
         }
     }
 }

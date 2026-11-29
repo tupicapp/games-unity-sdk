@@ -16,6 +16,8 @@ namespace Tupic.Core
         public Dictionary<string, string> Headers = new Dictionary<string, string>();
         public byte[] Body;
         public string ContentType;
+        /// <summary>Upload progress, 0..1, where the transport can report it (UnityWebRequest does). Optional.</summary>
+        public Action<float> UploadProgress;
 
         public static HttpRequestSpec JsonPost(string url, object body) => new HttpRequestSpec
         {

@@ -25,6 +25,19 @@ namespace Tupic.Core
         public string RedirectUri;
     }
 
+    /// <summary>A device sign-in in progress (OAuth 2.0 device authorization grant, RFC 8628).</summary>
+    public sealed class DeviceLogin
+    {
+        public string DeviceCode;
+        /// <summary>The code the person types (or sees already filled in) on the sign-in page.</summary>
+        public string UserCode;
+        public string VerificationUri;
+        /// <summary>The sign-in page with the code filled in: open this in the browser.</summary>
+        public string VerificationUriComplete;
+        public TimeSpan Interval = TimeSpan.FromSeconds(5);
+        public DateTimeOffset ExpiresAt;
+    }
+
     public interface ITokenStore
     {
         TokenSet Load();
@@ -101,6 +114,85 @@ namespace Tupic.Core
                 ["redirect_uri"] = request.RedirectUri,
                 ["code_verifier"] = request.CodeVerifier,
             }, ct);
+        }
+
+        /// <summary>Waits between device sign-in polls; replaceable in tests.</summary>
+        public Func<TimeSpan, CancellationToken, Task> Delay = (t, ct) => Task.Delay(t, ct);
+
+        /// <summary>
+        /// Device sign-in, step 1 (RFC 8628): for tools such as the Unity Editor, with no redirect to catch. Open
+        /// VerificationUriComplete in the browser, then call CompleteDeviceLoginAsync. Needs a client with the device
+        /// grant on (a Native client from the Tupic Developers console has it).
+        /// </summary>
+        public async Task<DeviceLogin> BeginDeviceLoginAsync(CancellationToken ct = default)
+        {
+            var r = await _http.SendAsync(new HttpRequestSpec
+            {
+                Method = "POST", Url = _env.DeviceAuthorizationEndpoint,
+                Body = Encoding.UTF8.GetBytes(FormEncode(new Dictionary<string, string> { ["client_id"] = _env.ClientId, ["scope"] = Scope })),
+                ContentType = "application/x-www-form-urlencoded",
+            }, ct);
+            if (!r.Ok) throw new TupicApiException("Device sign-in could not start (" + r.Status + "): " + ErrorOf(r) +
+                                                   ". The client needs the device grant (a Native client in the Developers console).", r.Status);
+            var j = r.JsonObject();
+            var login = new DeviceLogin
+            {
+                DeviceCode = j.Str("device_code") ?? throw new TupicApiException("Keycloak returned no device code", r.Status),
+                UserCode = j.Str("user_code"),
+                VerificationUri = j.Str("verification_uri"),
+                VerificationUriComplete = j.Str("verification_uri_complete") ?? j.Str("verification_uri"),
+                Interval = TimeSpan.FromSeconds(Math.Max(1, j.Long("interval", 5))),
+                ExpiresAt = Clock().AddSeconds(Math.Max(30, j.Long("expires_in", 600))),
+            };
+            if (!IsSafeHttpsUrl(login.VerificationUriComplete))
+                throw new TupicApiException("Keycloak returned no usable sign-in page", r.Status);
+            return login;
+        }
+
+        /// <summary>Device sign-in, step 2: polls until the person has signed in, then stores the tokens.</summary>
+        public async Task<TokenSet> CompleteDeviceLoginAsync(DeviceLogin login, CancellationToken ct = default)
+        {
+            if (login == null) throw new ArgumentNullException(nameof(login));
+            var interval = login.Interval;
+            while (true)
+            {
+                if (Clock() >= login.ExpiresAt) throw new TupicApiException("Sign-in timed out: start again.", 0);
+                await Delay(interval, ct);
+                var form = new Dictionary<string, string>
+                {
+                    ["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code",
+                    ["client_id"] = _env.ClientId,
+                    ["device_code"] = login.DeviceCode,
+                };
+                var r = await _http.SendAsync(new HttpRequestSpec
+                {
+                    Method = "POST", Url = _env.TokenEndpoint, Body = Encoding.UTF8.GetBytes(FormEncode(form)),
+                    ContentType = "application/x-www-form-urlencoded",
+                }, ct);
+                if (r.Ok)
+                {
+                    await _lock.WaitAsync(ct);
+                    try { return SaveTokens(r, form["grant_type"]); }
+                    finally { _lock.Release(); }
+                }
+                string error = null;
+                try { error = r.JsonObject().Str("error"); } catch (FormatException) { }
+                if (error == "authorization_pending") continue;
+                if (error == "slow_down") { interval += TimeSpan.FromSeconds(5); continue; }
+                if (error == "access_denied") throw new TupicApiException("Sign-in was declined.", r.Status);
+                if (error == "expired_token") throw new TupicApiException("Sign-in timed out: start again.", r.Status);
+                throw new TupicApiException("Sign-in failed (" + r.Status + "): " + ErrorOf(r), r.Status);
+            }
+        }
+
+        static bool IsSafeHttpsUrl(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == "https" || (u.Scheme == "http" && u.IsLoopback));
+
+        static string ErrorOf(HttpResult r)
+        {
+            if (r.Error != null) return TupicLog.Redact(r.Error);
+            try { var o = r.JsonObject(); return TupicLog.Redact((o.Str("error") ?? "") + (o.Str("error_description") is string d ? ": " + d : "")); }
+            catch (FormatException) { return "HTTP " + r.Status; }
         }
 
         /// <summary>Automated tests against the local stack only (Keycloak's local e2e client).</summary>
@@ -189,6 +281,11 @@ namespace Tupic.Core
                 catch (FormatException) { detail = "HTTP " + r.Status; }
                 throw new TupicApiException("Keycloak token request failed (" + r.Status + "): " + TupicLog.Redact(detail), r.Status);
             }
+            return SaveTokens(r, form["grant_type"]);
+        }
+
+        TokenSet SaveTokens(HttpResult r, string grantType)
+        {
             var j = r.JsonObject();
             var tokens = new TokenSet
             {
@@ -197,7 +294,8 @@ namespace Tupic.Core
                 ExpiresAt = Clock().AddSeconds(Math.Max(1, j.Long("expires_in", 60))),
             };
             _store.Save(tokens);
-            TupicLog.Info("Tupic sign-in: token obtained (" + form["grant_type"] + ")");
+            _hostToken = false;
+            TupicLog.Info("Tupic sign-in: token obtained (" + grantType + ")");
             return tokens;
         }
 
