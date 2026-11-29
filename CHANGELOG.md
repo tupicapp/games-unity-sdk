@@ -3,6 +3,24 @@
 All notable changes to the Tupic Game SDK. The format follows Keep a Changelog, and versions follow Semantic
 Versioning (tags `vMAJOR.MINOR.PATCH`).
 
+## [0.2.0] - Unreleased
+
+### Added
+- `TupicEnvironment.FromPlayFrame`: a build hosted on Tupic Games uses the environment of its play frame
+  (development or production) instead of always the local stack. `TupicGame` uses it; the WebGL bridge exposes the
+  frame's origin.
+- "Build WebGL for Tupic" is tuned for phones: Brotli compression, a second data file with ASTC textures
+  (`build.data_astc` in the manifest, loaded where the GPU decodes ASTC), a pixel ratio cap on phones
+  (`mobile.max_pixel_ratio`), data caching, IL2CPP optimised for speed. `TupicBuildOptions` sets them; the project's
+  Player settings are restored after the build. "Build WebGL for Tupic (quick: one texture format)" builds once.
+- Batch flags `-tupicUncompressed` and `-tupicOneTextureFormat`.
+
+### Changed
+- The token a hosted build gets is a play token for that game (games-core `POST /games/<id>/play-token`): scores and
+  model reads work with it; Insights, Assets, Chain and Live refuse it.
+- Brotli builds need games-core with compressed-build support (games-core#57). For an older games-core, build with
+  `Compress = false`.
+
 ## [0.1.0] - 2026-11-22
 
 First version.

@@ -74,6 +74,38 @@ public class EnvironmentTests
         Assert.False(dev.AllowPasswordGrant);
     }
 
+    [Theory]
+    [InlineData("https://api.tupic.dev", "development", "https://api.tupic.dev/games/api/v1", "https://iam.tupic.dev/realms/tupic")]
+    [InlineData("https://api.tupic.com", "production", "https://api.tupic.com/games/api/v1", "https://iam.tupic.com/realms/tupic")]
+    [InlineData("https://api.tupic.app", "local", "https://api.tupic.app/games/api/v1", "https://iam.tupic.app/realms/tupic")]
+    public void AHostedBuildUsesItsPlayFramesEnvironment(string origin, string name, string games, string issuer)
+    {
+        var env = TupicEnvironment.FromPlayFrame(origin, "/games/api/v1/");
+        Assert.NotNull(env);
+        env.Validate();
+        Assert.Equal(name, env.Name);
+        Assert.Equal(games, env.GamesApi);
+        Assert.Equal(issuer, env.Issuer);
+    }
+
+    [Theory]
+    [InlineData("https://evil.example")]
+    [InlineData("https://api.tupic.dev.evil.example")]
+    [InlineData("http://api.tupic.dev")]
+    [InlineData("https://api.tupic.dev:8443")]
+    [InlineData("https://games.tupic.dev")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void AnythingButATupicApiOriginIsNoEnvironment(string origin) =>
+        Assert.Null(TupicEnvironment.FromPlayFrame(origin, "/games/api/v1"));
+
+    [Fact]
+    public void APlayFrameApiBaseMustBeAPath()
+    {
+        var env = TupicEnvironment.FromPlayFrame("https://api.tupic.dev", "//evil.example/x");
+        Assert.Equal("https://api.tupic.dev/games/api/v1", env.GamesApi);
+    }
+
     [Fact]
     public void LocalPointingAtARemoteHostIsRefused()
     {
