@@ -62,6 +62,33 @@ var mesh  = Tupic.Unity.TupicModelMesh.FromText(textAsset.text); // a text-store
     them from the Editor). The token never travels in a URL.
   - The OIDC client id defaults to `games-unity`.
 
+## Publish your game to Tupic Games
+
+**Tupic → Upload to Tupic Games...** takes a game from the Editor to Tupic Games:
+
+1. **Environment and sign-in.** Pick Development (`tupic.dev`) or Production (`tupic.com`) and click **Sign in with
+   Tupic**. The browser opens Tupic's sign-in page (device sign-in: there is no redirect to set up). The sign-in lasts
+   for this Editor session.
+2. **The game.** Pick one of your games or **+ New game** (made from games-core's `upload_unity_webgl` template, private
+   until it passes review). The choice is saved in `ProjectSettings/TupicGames.json` per environment, so the next
+   upload goes to the same game. Commit it to share the game with your team.
+3. **Build and upload.** **Build and upload** runs *Build WebGL for Tupic* (Brotli, phone textures; both can be turned
+   off) into `Library/TupicBuild` and uploads the zip with a progress bar. **Upload a zip...** sends a zip you built
+   before. Each upload becomes the game's latest version.
+4. **Play and publish.** **Play on Tupic Games** opens the game (open the same link on a phone). **Send for review**
+   asks an admin to publish it.
+
+Other ways to upload the same zip:
+
+- **The website:** Tupic Games → My Games → **Upload a build** (kind: Unity WebGL).
+- **The API**, for scripts and CI, with a user's access token:
+  `POST {api}/games/api/v1/games` with `{"name": "...", "template_key": "upload_unity_webgl"}` once, then
+  `POST {api}/games/api/v1/games/<id>/unity-build` with the zip as the multipart field `file`, then
+  `POST {api}/games/api/v1/games/<id>/publish`. From C#: `TupicPublishing` (Runtime/Core).
+
+Sign-in uses the OIDC client `games-unity` with the device grant. If your environment does not have it, create a
+**Native** client in the Tupic Developers console (it has the device grant) and enter its client ID under *Advanced*.
+
 ## The Tupic menu (Unity Editor)
 
 - **Tupic → Create Sample Scene:** the sample scene above, added to the build settings.
@@ -82,6 +109,8 @@ var mesh  = Tupic.Unity.TupicModelMesh.FromText(textAsset.text); // a text-store
     full exception support turned down to explicitly thrown exceptions, high-performance GPU where there is a
     choice.
   - The project's own Player settings are put back after the build.
+- **Tupic → Upload to Tupic Games...:** sign in, pick or create the game, build and upload, send for review (see
+  *Publish your game to Tupic Games*).
 - **Tupic → Build WebGL for Tupic (quick: one texture format):** the same with one build run, in the project's
   texture format. Faster to build; slower to load on phones.
 - **Batch:** `Unity -batchmode -quit -projectPath <project> -executeMethod Tupic.Editor.TupicBatch.SampleBuild -tupicOut <dir>`

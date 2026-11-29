@@ -24,7 +24,11 @@ namespace Tupic.Core
         /// <summary>Only for a local stack: allows the resource-owner password grant used by automated tests.</summary>
         public bool AllowPasswordGrant;
 
+        /// <summary>The Tupic Games web app (games-web), e.g. https://games.tupic.dev: where a game is played.</summary>
+        public string GamesWeb;
+
         public string TokenEndpoint => Issuer + "/protocol/openid-connect/token";
+        public string DeviceAuthorizationEndpoint => Issuer + "/protocol/openid-connect/auth/device";
         public string AuthorizeEndpoint => Issuer + "/protocol/openid-connect/auth";
 
         static readonly string[] RemoteSuffixes = { ".tupic.com", ".tupic.dev", ".tupic.org" };
@@ -39,6 +43,7 @@ namespace Tupic.Core
             AssetsApi = "https://api.tupic.app/assets/v1",
             InsightsApi = "https://api.tupic.app/insights/v1",
             ChainApi = "https://api.tupic.app/chain/api",
+            GamesWeb = "https://games.tupic.app",
             AllowPasswordGrant = true,
         };
 
@@ -55,6 +60,7 @@ namespace Tupic.Core
                 AssetsApi = $"https://api.{domain}/assets/v1",
                 InsightsApi = $"https://api.{domain}/insights/v1",
                 ChainApi = $"https://api.{domain}/chain/api",
+                GamesWeb = $"https://games.{domain}",
             };
         }
 

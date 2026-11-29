@@ -14,6 +14,11 @@ Versioning (tags `vMAJOR.MINOR.PATCH`).
   (`mobile.max_pixel_ratio`), data caching, IL2CPP optimised for speed. `TupicBuildOptions` sets them; the project's
   Player settings are restored after the build. "Build WebGL for Tupic (quick: one texture format)" builds once.
 - Batch flags `-tupicUncompressed` and `-tupicOneTextureFormat`.
+- **Tupic → Upload to Tupic Games...**: device sign-in to development or production, pick or create the game (kept in
+  `ProjectSettings/TupicGames.json`), build and upload with progress, play link, send for review.
+- Core: `TupicPublishing` (list your games, create an upload game, upload a Unity build as multipart, send for review,
+  play URL), device sign-in in `TupicAuth` (`BeginDeviceLoginAsync`, `CompleteDeviceLoginAsync`, RFC 8628),
+  `TupicEnvironment.GamesWeb`, and `HttpRequestSpec.UploadProgress` (reported by `UnityWebRequestTransport`).
 
 ### Changed
 - The token a hosted build gets is a play token for that game (games-core `POST /games/<id>/play-token`): scores and
