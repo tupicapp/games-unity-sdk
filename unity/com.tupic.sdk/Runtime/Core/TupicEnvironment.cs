@@ -1,5 +1,6 @@
 // Tupic SDK core: where the Tupic services are. A build talks to exactly one environment; the local one is the
-// default, and a production or development host must be chosen explicitly, never by accident.
+// default, and a production or development host must be chosen explicitly, never by accident. A build hosted on
+// Tupic Games takes the environment of the play frame it runs in (FromPlayFrame).
 using System;
 using System.Collections.Generic;
 
@@ -55,6 +56,28 @@ namespace Tupic.Core
                 InsightsApi = $"https://api.{domain}/insights/v1",
                 ChainApi = $"https://api.{domain}/chain/api",
             };
+        }
+
+        /// <summary>
+        /// The environment a build hosted on Tupic Games runs in, from its play frame: games-core serves the frame from
+        /// the API origin (https://api.&lt;domain&gt;) and sets its API path (window.__TUPIC_API_BASE, e.g. /games/api/v1).
+        /// Null when the origin is not a Tupic API origin, so a copy of the build on another site never talks to Tupic.
+        /// </summary>
+        public static TupicEnvironment FromPlayFrame(string origin, string apiBase, string clientId = "games-unity")
+        {
+            if (string.IsNullOrEmpty(origin) || !Uri.TryCreate(origin, UriKind.Absolute, out var u) || u.Scheme != "https" ||
+                !u.Host.StartsWith("api.", StringComparison.OrdinalIgnoreCase) || !u.IsDefaultPort)
+                return null;
+            var domain = u.Host.Substring(4).ToLowerInvariant();
+            TupicEnvironment env;
+            if (domain == "tupic.app") env = Local(clientId);
+            else if (Array.IndexOf(RemoteSuffixes, "." + domain) >= 0)
+                env = Remote(domain == "tupic.com" ? "production" : domain == "tupic.dev" ? "development" : domain, domain,
+                             allowRemote: true, clientId: clientId);
+            else return null;
+            if (!string.IsNullOrEmpty(apiBase) && apiBase.StartsWith("/", StringComparison.Ordinal) && !apiBase.StartsWith("//", StringComparison.Ordinal))
+                env.GamesApi = "https://" + u.Host + apiBase.TrimEnd('/');
+            return env;
         }
 
         /// <summary>Throws when a local environment points at a remote Tupic host (a typo or a copied config).</summary>
