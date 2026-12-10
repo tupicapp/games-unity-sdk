@@ -12,16 +12,16 @@ streaming, assets, 3D models stored as text (glTF), and a WebGL build that plays
 In Unity: **Window → Package Manager → + → Add package from git URL…**, then:
 
 ```
-https://github.com/tupicapp/games-unity-sdk.git?path=unity/com.tupic.sdk#v0.1.0
+https://github.com/tupicapp/games-unity-sdk.git?path=unity/com.tupic.sdk#v0.2.0
 ```
 
 Or add it to `Packages/manifest.json`:
 
 ```json
-{ "dependencies": { "com.tupic.sdk": "https://github.com/tupicapp/games-unity-sdk.git?path=unity/com.tupic.sdk#v0.1.0" } }
+{ "dependencies": { "com.tupic.sdk": "https://github.com/tupicapp/games-unity-sdk.git?path=unity/com.tupic.sdk#v0.2.0" } }
 ```
 
-Pin a tag (`#v0.1.0`). Without one you get whatever `main` is at the time.
+Pin a tag (`#v0.2.0`). Without one you get whatever `main` is at the time.
 
 ## Quick start
 
@@ -46,16 +46,20 @@ var mesh  = Tupic.Unity.TupicModelMesh.FromText(textAsset.text); // a text-store
 - **Game id:** set `TupicGame.gameId` in the Inspector. A build hosted on Tupic reads the id from the play frame
   instead.
 - **Environment:** `TupicEnvironment` holds the service URLs (sign-in, games, assets, insights, chain).
-  - `TupicEnvironment.Local()` is the default. It is a development stack on `*.tupic.app`.
-  - `TupicEnvironment.Remote(name, domain, allowRemote: true)` reaches a real Tupic environment. It must be asked
-    for explicitly, so a test or a sample never reaches one by accident.
-  - Known limitation in 0.1.0: the `TupicGame` component always uses `Local()`. To reach another environment, create
-    a `TupicClient` yourself.
+  - A build hosted on Tupic Games uses the environment of the play frame it runs in (development or production):
+    `TupicEnvironment.FromPlayFrame`, from the frame's origin (`https://api.<domain>`). Anywhere else it is null, so
+    a copy of the build on another site does not talk to Tupic.
+  - In the Editor and standalone builds, `TupicEnvironment.Local()` is the default. It is a development stack on
+    `*.tupic.app`.
+  - `TupicEnvironment.Remote(name, domain, allowRemote: true)` reaches a real Tupic environment from the Editor. It
+    must be asked for explicitly, so a test or a sample never reaches one by accident. Create a `TupicClient` with it.
 - **Sign-in:**
   - Standalone and Editor builds sign in with Keycloak: authorization code with PKCE (S256), on a loopback redirect
     (`http://127.0.0.1:<port>/…`, see `TupicAuth.BeginLogin`). Tokens refresh 30 s before they expire.
-  - A WebGL build hosted on Tupic gets the signed-in user's token from the play frame (`window.__TUPIC_TOKEN`).
-    The token never travels in a URL.
+  - A WebGL build hosted on Tupic gets a **play token** from the play frame (`window.__TUPIC_TOKEN`): a short-lived
+    token for this game and this player, never the player's own sign-in. It submits scores and loads the game's
+    models. Insights, Assets, Chain and Live refuse it, so in a hosted build those calls fail (guard them, or make
+    them from the Editor). The token never travels in a URL.
   - The OIDC client id defaults to `games-unity`.
 
 ## The Tupic menu (Unity Editor)
@@ -64,9 +68,32 @@ var mesh  = Tupic.Unity.TupicModelMesh.FromText(textAsset.text); // a text-store
 - **Tupic → Import OBJ as Text Model…:** converts an `.obj` file to glTF 2.0 JSON with embedded buffers, plus
   metadata (vertex and triangle counts, texture references, the source file's SHA-256, creator, time). The result is
   saved as a TextAsset under `Assets/Resources/TupicModels`.
-- **Tupic → Build WebGL for Tupic:** a WebGL build with compression disabled, plus a `tupic-unity.json` manifest,
-  zipped as `tupic-unity-webgl.zip`. Upload the zip to your game on Tupic Games, and it plays there.
-- **Batch:** `Unity -batchmode -quit -projectPath <project> -executeMethod Tupic.Editor.TupicBatch.SampleBuild -tupicOut <dir>`.
+- **Tupic → Build WebGL for Tupic:** the WebGL build Tupic Games plays, plus a `tupic-unity.json` manifest, zipped
+  as `tupic-unity-webgl.zip`. Upload the zip on Tupic Games (**Upload a build** in My Games), and it plays there.
+  It is tuned for phones:
+  - **Brotli** compression: several times smaller to download. Tupic Games serves it with `Content-Encoding: br`, so
+    the browser decodes it natively.
+  - **Two texture formats**: the build runs twice, with DXT textures (desktop) and with ASTC textures (phones,
+    tablets, Apple silicon). Only the data file differs; the play page loads the one the GPU decodes. A phone given
+    DXT textures would decompress them on the CPU at load time, into several times the memory.
+  - **Pixel ratio cap** on phones and tablets (1.5 by default, `TupicBuildOptions.MobileMaxPixelRatio`): rendering at
+    a phone's full 3x density costs about four times the GPU time of 1.5x.
+  - Data caching on (a second visit does not download the data again), IL2CPP code optimised for speed (Release),
+    full exception support turned down to explicitly thrown exceptions, high-performance GPU where there is a
+    choice.
+  - The project's own Player settings are put back after the build.
+- **Tupic → Build WebGL for Tupic (quick: one texture format):** the same with one build run, in the project's
+  texture format. Faster to build; slower to load on phones.
+- **Batch:** `Unity -batchmode -quit -projectPath <project> -executeMethod Tupic.Editor.TupicBatch.SampleBuild -tupicOut <dir>`
+  (`-tupicUncompressed`, `-tupicOneTextureFormat` to turn those off).
+- From code: `TupicMenu.BuildWebGL(dir, new TupicBuildOptions { Compress = true, MobileTextures = true, MobileMaxPixelRatio = 1.5 })`.
+
+### Smooth on phones: what the game itself should do
+
+The build settings cannot fix a scene that is too heavy. For phones: keep draw calls and real-time lights low (bake
+lighting), use texture atlases and sizes of 1024 px or less, avoid real-time shadows and post-processing, cap
+particles, and test on a mid-range Android phone as well as an iPhone. A games-core older than games-core#57 accepts
+only uncompressed builds; for one, use `-tupicUncompressed` or `Compress = false`.
 
 ## How the SDK uses each Tupic service
 

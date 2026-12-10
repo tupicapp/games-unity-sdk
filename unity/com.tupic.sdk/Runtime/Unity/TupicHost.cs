@@ -19,5 +19,8 @@ namespace Tupic.Unity
 #endif
         public static string Token => Get("token");
         public static string GameId => Get("gameId");
+        /// <summary>The play frame's origin (https://api.&lt;domain&gt;) and the games API path it set.</summary>
+        public static string Origin => Get("origin");
+        public static string ApiBase => Get("apiBase");
     }
 }

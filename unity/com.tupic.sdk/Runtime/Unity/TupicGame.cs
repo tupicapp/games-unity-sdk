@@ -18,7 +18,11 @@ namespace Tupic.Unity
         void Awake()
         {
             var id = TupicHost.IsHosted ? TupicHost.GameId : gameId;
-            Client = new TupicClient(TupicEnvironment.Local(), new UnityWebRequestTransport(), string.IsNullOrEmpty(id) ? "local" : id);
+            // Hosted on Tupic Games: the environment of the play frame (development or production). Otherwise the
+            // local stack; create a TupicClient yourself to reach another environment from the Editor.
+            var env = (TupicHost.IsHosted ? TupicEnvironment.FromPlayFrame(TupicHost.Origin, TupicHost.ApiBase) : null)
+                      ?? TupicEnvironment.Local();
+            Client = new TupicClient(env, new UnityWebRequestTransport(), string.IsNullOrEmpty(id) ? "local" : id);
             RefreshHostToken();
         }
 

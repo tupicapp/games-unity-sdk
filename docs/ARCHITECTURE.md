@@ -16,9 +16,11 @@ Runtime/Core (netstandard2.1, engine-agnostic)        Runtime/Unity (UnityEngine
   over by games-web), the same way web games do (`TupicAuth.UseHostToken`). The password grant exists only for the
   local stack's tests.
 - **Environment guard**: the local environment (`*.tupic.app`) is the default; a remote one needs `allowRemote`.
-- **Hosting on Tupic**: games-core stores the uploaded Build/ files, saves a host page (Unity loader) as the game's
-  latest build, and the play frame injects game id, token handoff and the Live bridge; games-web plays it in the
-  usual iframe.
+- **Hosting on Tupic**: games-core stores the uploaded Build/ files (Brotli, Gzip or uncompressed; optionally a
+  second ASTC data file), saves a host page (Unity loader, pixel ratio cap on phones, ASTC data where the GPU
+  decodes it) as the game's latest build, and the play frame injects game id, a play token and the Live bridge;
+  games-web plays it in the usual iframe. A hosted build takes its environment from the frame's origin
+  (`TupicEnvironment.FromPlayFrame`).
 - **Models**: glTF 2.0 JSON, buffers as base64 data: URIs, stored by games-core (`/games/<id>/models`) with metadata;
   the SDK uploads/loads them, the web engine (TupicModels) and Unity (TupicModelMesh) build meshes from the same text.
   Nothing goes to assets-core.
