@@ -12,7 +12,7 @@ namespace Tupic.Core
         public string Issuer;
         /// <summary>Public OIDC client of the game (authorization code + PKCE, loopback redirect).</summary>
         public string ClientId = "games-unity";
-        /// <summary>games-core API root: games, scores, analytics, Live bridge (/games/api/v1).</summary>
+        /// <summary>games-core API root: games, scores, analytics (/games/api/v1).</summary>
         public string GamesApi;
         /// <summary>assets-core API root (/assets/v1).</summary>
         public string AssetsApi;

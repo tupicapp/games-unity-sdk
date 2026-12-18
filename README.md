@@ -1,6 +1,6 @@
 # Tupic Game SDK for Unity
 
-Makes a Unity game a Tupic game: sign-in, scores and analytics, regional culture data, reward stats, Live
+Makes a Unity game a Tupic game: sign-in, scores and analytics, regional culture data, reward stats
 streaming, assets, 3D models stored as text (glTF), and a WebGL build that plays on Tupic Games like any web game.
 
 - Unity package: `unity/com.tupic.sdk` (UPM, Unity 6.3 / `6000.3`).
@@ -75,7 +75,6 @@ var mesh  = Tupic.Unity.TupicModelMesh.FromText(textAsset.text); // a text-store
 | **Scores and analytics** (Tupic Games) | Sends play events (`game_start`, `level_complete`, `score_update`, `game_pause`, `game_resume`, `game_end`; any other name is refused before sending) and submits the score at the end of a run. | `POST /analytics/event`, `POST /games/{id}/scores` |
 | **Insights** | Reads a country's cultural calendar and theme, to localise a game. Can register the game with its genre, country, URL and asset URLs. Uses the user's token. | `GET /geography/countries/{cc}/calendar`, `GET /themes/country/{cc}`, `POST /game/register` |
 | **Chain** | **Read-only:** reward types, and reward stats for a wallet address. The SDK never pays or sends a transaction; rewards are decided on the server. | `GET /rewards/types`, `GET /rewards/stats/{address}` |
-| **Live** | Streams the game through Tupic Games' Live relay: sets up a stream, sends recorded chunks, stops. It depends on the Live service being available in the environment you use. | `POST /tupiclive/streams/setup`, `/tupiclive/relay/start`, `/chunk/{channel}`, `/stop` |
 | **Assets** | Uploads a file: creates the asset, then PUTs the bytes to the upload URL it returns. Visibility defaults to `public`. | `POST /assets`, then `PUT <upload_url>` |
 | **Models** | Saves and loads 3D models stored as glTF 2.0 JSON text on the game, the same format the web engine reads. | games API, `/games/{id}/models` |
 

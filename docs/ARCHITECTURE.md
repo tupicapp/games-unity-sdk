@@ -5,7 +5,7 @@ Runtime/Core (netstandard2.1, engine-agnostic)        Runtime/Unity (UnityEngine
   Json, Http (IHttpTransport), TupicEnvironment          UnityWebRequestTransport            TupicMenu (sample, OBJ import,
   TupicAuth (PKCE, refresh, host token)                  TupicHost (+ Plugins/WebGL           WebGL build + manifest)
   TupicClient: Games, Analytics, Insights, Chain,          TupicBridge.jslib)                 TupicBatch (CI)
-    Assets, Live, Models                                 TupicGame, TupicModelMesh,
+    Assets, Models                                       TupicGame, TupicModelMesh,
   GltfText (OBJ -> glTF text, Stats, Validate, Decode)   TupicSampleGame
 ```
 
@@ -17,8 +17,9 @@ Runtime/Core (netstandard2.1, engine-agnostic)        Runtime/Unity (UnityEngine
   local stack's tests.
 - **Environment guard**: the local environment (`*.tupic.app`) is the default; a remote one needs `allowRemote`.
 - **Hosting on Tupic**: games-core stores the uploaded Build/ files, saves a host page (Unity loader) as the game's
-  latest build, and the play frame injects game id, token handoff and the Live bridge; games-web plays it in the
-  usual iframe.
+  latest build, and the play frame injects game id and token handoff; games-web plays it in the usual iframe.
+- **Tupic Live**: not in the SDK. On Tupic, the player presses Go live on the play page and the play frame streams
+  the game's canvas (any engine) straight to Live; games-core does the WHIP signalling. A game needs no code for it.
 - **Models**: glTF 2.0 JSON, buffers as base64 data: URIs, stored by games-core (`/games/<id>/models`) with metadata;
   the SDK uploads/loads them, the web engine (TupicModels) and Unity (TupicModelMesh) build meshes from the same text.
   Nothing goes to assets-core.

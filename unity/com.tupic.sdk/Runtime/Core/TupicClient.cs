@@ -18,7 +18,6 @@ namespace Tupic.Core
         public TupicInsights Insights { get; }
         public TupicChain Chain { get; }
         public TupicAssets Assets { get; }
-        public TupicLive Live { get; }
         public TupicModels Models { get; }
 
         public TupicClient(TupicEnvironment env, IHttpTransport transport, string gameId, ITokenStore store = null)
@@ -35,7 +34,6 @@ namespace Tupic.Core
             Insights = new TupicInsights(env, api, gameId);
             Chain = new TupicChain(env, api);
             Assets = new TupicAssets(env, api, transport);
-            Live = new TupicLive(env, api, gameId);
             Models = new TupicModels(env, api, gameId);
         }
     }
