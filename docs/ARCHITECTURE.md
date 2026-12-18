@@ -19,10 +19,11 @@ Runtime/Core (netstandard2.1, engine-agnostic)        Runtime/Unity (UnityEngine
 - **Environment guard**: the local environment (`*.tupic.app`) is the default; a remote one needs `allowRemote`.
 - **Hosting on Tupic**: games-core stores the uploaded Build/ files, saves a host page (Unity loader) as the game's
   latest build, and the play frame injects game id and token handoff; games-web plays it in the usual iframe.
-- **Live**: the game streams straight to Tupic Live v3 over WebRTC. The core reads the user's stream and does the
-  WHIP offer/answer; the browser captures the canvas and runs the peer connection (TupicLive.jslib, driven by
-  TupicLiveStreamer). The WHIP URL holds the stream key and is never logged. Live takes only the user's IAM token,
-  not a games-core play token, so a game in the play frame must be handed the WHIP URL.
+- **Live**: the game streams to Tupic Live v3 over WebRTC. The browser captures the canvas and runs the peer
+  connection (TupicLive.jslib, driven by TupicLiveStreamer). In the play frame the game holds only a play token, which
+  Live does not take, so the frame's `__TUPIC_LIVE_HOST` (games-core) hands the offer to games-web: it asks the player,
+  publishes it over WHIP to the player's stream and returns only the answer. Outside the play frame the core reads the
+  user's stream and makes the WHIP request itself. The WHIP URL holds the stream key and is never logged.
 - **Models**: glTF 2.0 JSON, buffers as base64 data: URIs, stored by games-core (`/games/<id>/models`) with metadata;
   the SDK uploads/loads them, the web engine (TupicModels) and Unity (TupicModelMesh) build meshes from the same text.
   Nothing goes to assets-core.

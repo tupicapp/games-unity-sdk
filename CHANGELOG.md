@@ -9,7 +9,9 @@ Versioning (tags `vMAJOR.MINOR.PATCH`).
 - Live streams over WebRTC to Tupic Live v3 instead of games-core's RTMP relay, which games-core no longer has.
   `TupicLive.StartAsync` / `TupicLiveSession` are gone. In their place: `GetStreamAsync` (the user's stream from
   `/live/v3/streams`), `PublishAsync` (WHIP offer/answer) and `UnpublishAsync`. Unity WebGL builds stream the canvas
-  with the new `TupicLiveStreamer` component (`TupicLive.jslib`). `TupicEnvironment` has a new `LiveApi`.
+  with the new `TupicLiveStreamer` component (`TupicLive.jslib`). In the Tupic play frame it publishes through the
+  page (games-web asks the player first), so a hosted game never sees the stream key. `TupicEnvironment` has a new
+  `LiveApi`.
 
 ## [0.1.0] - 2026-11-22
 

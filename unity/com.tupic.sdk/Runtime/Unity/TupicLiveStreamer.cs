@@ -1,8 +1,7 @@
-// Drop next to TupicGame: streams the game canvas to Tupic Live over WebRTC (WebGL builds only). StartStreaming reads
-// the user's Live stream (or takes a WHIP URL it is given), the browser makes the offer (TupicLive.jslib), the core
-// sends it to Live's WHIP endpoint, and the answer completes the connection. Live needs the user's own IAM token to
-// look the stream up; a game in the Tupic play frame holds only a games-core play token, so there the WHIP URL must be
-// passed in.
+// Drop next to TupicGame: streams the game canvas to Tupic Live over WebRTC (WebGL builds only). The browser makes the
+// offer (TupicLive.jslib). In the Tupic play frame, games-web asks the player and publishes it to their Live stream:
+// the game never sees the stream key or the player's token. Elsewhere, StartStreaming reads the user's Live stream
+// (which needs their own IAM sign-in) or takes a WHIP URL it is given, and the core makes the WHIP request.
 using System;
 using System.Runtime.InteropServices;
 using Tupic.Core;
@@ -23,7 +22,7 @@ namespace Tupic.Unity
         /// <summary>connecting while starting, live once Live receives the video, idle otherwise.</summary>
         public string State { get; private set; } = "idle";
         public bool IsLive => State == "live";
-        /// <summary>Where the stream is watched, when Live gave one (only when the stream was looked up here).</summary>
+        /// <summary>Where the stream is watched, when Live gave one.</summary>
         public string PlaybackUrl { get; private set; }
         public event Action Started;
         public event Action<string> Failed;
@@ -33,16 +32,21 @@ namespace Tupic.Unity
         string _whipUrl;
         TupicWhipSession _session;
         bool _publishing;
+        bool _hosted;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-        [DllImport("__Internal")] static extern int TupicLive_Start(int fps, int maxBitrateBps);
+        [DllImport("__Internal")] static extern int TupicLive_Hosted();
+        [DllImport("__Internal")] static extern int TupicLive_Start(int fps, int maxBitrateBps, int hosted);
+        [DllImport("__Internal")] static extern string TupicLive_PlaybackUrl();
         [DllImport("__Internal")] static extern string TupicLive_State();
         [DllImport("__Internal")] static extern string TupicLive_Offer();
         [DllImport("__Internal")] static extern void TupicLive_Answer(string sdp);
         [DllImport("__Internal")] static extern void TupicLive_Stop();
         static readonly bool Supported = true;
 #else
-        static int TupicLive_Start(int fps, int maxBitrateBps) => 0;
+        static int TupicLive_Hosted() => 0;
+        static int TupicLive_Start(int fps, int maxBitrateBps, int hosted) => 0;
+        static string TupicLive_PlaybackUrl() => "";
         static string TupicLive_State() => "idle";
         static string TupicLive_Offer() => "";
         static void TupicLive_Answer(string sdp) { }
@@ -52,13 +56,20 @@ namespace Tupic.Unity
 
         void Awake() { _game = GetComponent<TupicGame>(); }
 
-        /// <summary>Starts streaming. whipUrl: a WHIP endpoint obtained elsewhere (e.g. from the host page); null looks
-        /// the user's stream up on Live, which needs a signed-in IAM user.</summary>
+        /// <summary>Starts streaming. In the Tupic play frame the page publishes for the game (after the player allows
+        /// it). Elsewhere: whipUrl, a WHIP endpoint obtained some other way, or null to look the user's stream up on Live,
+        /// which needs a signed-in IAM user.</summary>
         public async void StartStreaming(string whipUrl = null)
         {
             if (State != "idle") return;
             if (!Supported) { Fail("WebRTC streaming is only available in WebGL builds"); return; }
             State = "connecting";
+            if (string.IsNullOrEmpty(whipUrl) && TupicLive_Hosted() == 1)
+            {
+                _hosted = true;
+                if (TupicLive_Start(fps, maxVideoBitrate, 1) == 0) Fail(BrowserFailure());
+                return;
+            }
             try
             {
                 if (string.IsNullOrEmpty(whipUrl))
@@ -70,7 +81,7 @@ namespace Tupic.Unity
                 }
                 if (State != "connecting") return; // stopped while looking the stream up
                 _whipUrl = whipUrl;
-                if (TupicLive_Start(fps, maxVideoBitrate) == 0) Fail(BrowserFailure());
+                if (TupicLive_Start(fps, maxVideoBitrate, 0) == 0) Fail(BrowserFailure());
             }
             catch (Exception e) { Fail(TupicLog.Redact(e.Message)); }
         }
@@ -91,8 +102,13 @@ namespace Tupic.Unity
             if (State == "idle") return;
             var browser = TupicLive_State();
             if (browser.StartsWith("failed", StringComparison.Ordinal)) { Fail(BrowserFailure(browser)); return; }
-            if (browser == "offer" && !_publishing && _session == null && _whipUrl != null) Publish(TupicLive_Offer());
-            else if (browser == "live" && State != "live") { State = "live"; Started?.Invoke(); }
+            if (browser == "offer" && !_hosted && !_publishing && _session == null && _whipUrl != null) Publish(TupicLive_Offer());
+            else if (browser == "live" && State != "live")
+            {
+                if (_hosted) PlaybackUrl = TupicLive_PlaybackUrl();
+                State = "live";
+                Started?.Invoke();
+            }
         }
 
         async void Publish(string offer)
@@ -124,6 +140,7 @@ namespace Tupic.Unity
         void Reset()
         {
             State = "idle";
+            _hosted = false;
             _whipUrl = null;
             _session = null;
         }
