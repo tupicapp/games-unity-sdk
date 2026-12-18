@@ -3,6 +3,14 @@
 All notable changes to the Tupic Game SDK. The format follows Keep a Changelog, and versions follow Semantic
 Versioning (tags `vMAJOR.MINOR.PATCH`).
 
+## [Unreleased]
+
+### Changed (breaking)
+- Live streams over WebRTC to Tupic Live v3 instead of games-core's RTMP relay, which games-core no longer has.
+  `TupicLive.StartAsync` / `TupicLiveSession` are gone. In their place: `GetStreamAsync` (the user's stream from
+  `/live/v3/streams`), `PublishAsync` (WHIP offer/answer) and `UnpublishAsync`. Unity WebGL builds stream the canvas
+  with the new `TupicLiveStreamer` component (`TupicLive.jslib`). `TupicEnvironment` has a new `LiveApi`.
+
 ## [0.1.0] - 2026-11-22
 
 First version.

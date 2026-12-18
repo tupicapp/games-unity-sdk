@@ -152,43 +152,95 @@ public class ServicesTests
         Assert.Equal("Assets/Art/p.png", back.Entries["player"].SourcePath);
     }
 
-    // ── Live: the same bridge as the web engine (games-core relays to Live v3) ──
-    [Fact]
-    public async Task LiveSessionSetsUpRelaysChunksAndStops()
+    // ── Live: the game reads its stream from Live v3 and publishes over WebRTC (WHIP); games-core is not involved ──
+    const string Whip = "https://live-stream.tupic.app/whip/live/ch-1/sk-secret";
+
+    static Dictionary<string, object> LiveStream(string id = "s-1", string whip = Whip) => new Dictionary<string, object>
     {
-        var (c, t) = await Client(f => f
-            .On("POST", Env.GamesApi + "/tupiclive/streams/setup", 201, new Dictionary<string, object>
-                { ["channel_id"] = "ch-1", ["stream_key"] = "ch-1/sk-secret", ["rtmp_url"] = "rtmp://host/live", ["stream_id"] = "s-1" })
-            .On("POST", Env.GamesApi + "/tupiclive/relay/start", 200)
-            .On("POST", Env.GamesApi + "/tupiclive/relay/chunk/ch-1", 200)
-            .On("POST", Env.GamesApi + "/tupiclive/relay/stop", 200));
-        string logged = "";
-        TupicLog.Sink = m => logged += m + "\n";
-        var live = await c.Live.StartAsync("Runner", "video/webm;codecs=vp8,opus");
-        await live.SendChunkAsync(new byte[] { 1, 2, 3 });
-        await live.StopAsync();
-        var start = FakeTransport.JsonBody(t.Requests.First(r => r.Url.EndsWith("/relay/start")));
-        Assert.Equal("ch-1/sk-secret", start["stream_key"]);
-        Assert.Equal("video/webm;codecs=vp8,opus", start["mime_type"]);
-        var chunk = t.Requests.First(r => r.Url.EndsWith("/relay/chunk/ch-1"));
-        Assert.Equal("video/webm;codecs=vp8,opus", chunk.Headers["X-TupicLive-Mime-Type"]);
-        Assert.Single(t.Requests.Where(r => r.Url.EndsWith("/relay/stop")));
-        Assert.DoesNotContain(t.Requests, r => r.Url.Contains("/programs/"));
-        Assert.DoesNotContain("sk-secret", logged);
-        await live.StopAsync(); // idempotent
-        Assert.Single(t.Requests.Where(r => r.Url.EndsWith("/relay/stop")));
+        ["id"] = id, ["channel_id"] = "ch-1", ["name"] = "Runner", ["status"] = "stopped", ["stream_key"] = "ch-1/sk-secret",
+        ["output_url"] = "https://storage.tupic.app/live/s-1/stream.m3u8",
+        ["ingest"] = whip == null ? null : new Dictionary<string, object> { ["rtmp"] = "rtmp://x/live/ch-1/sk-secret", ["webrtc"] = whip },
+    };
+
+    static HttpResult WhipAnswer(int status, string location, string sdp = "v=0 answer")
+    {
+        var r = FakeTransport.Reply(status, sdp);
+        if (location != null) r.Headers["Location"] = location;
+        return r;
     }
 
     [Fact]
-    public async Task ChunkAfterTheRelayStoppedEndsTheSession()
+    public async Task LiveUsesTheUsersFirstStreamWithTheirToken()
+    {
+        var (c, t) = await Client(f => f.On("GET", Env.LiveApi + "/streams", 200, new List<object> { LiveStream(), LiveStream("s-2") }));
+        var s = await c.Live.GetStreamAsync("Runner");
+        Assert.Equal("Bearer user-at", Bearer(t.Requests.Last()));
+        Assert.Equal("https://api.tupic.app/live/v3/streams", t.Requests.Last().Url);
+        Assert.Equal("s-1", s.Id);
+        Assert.Equal("ch-1", s.ChannelId);
+        Assert.Equal(Whip, s.WhipUrl);
+        Assert.Equal("https://storage.tupic.app/live/s-1/stream.m3u8", s.PlaybackUrl);
+        Assert.DoesNotContain(t.Requests, r => r.Method == "POST" && r.Url.StartsWith(Env.LiveApi));
+        Assert.DoesNotContain("sk-secret", s.ToString());
+        Assert.DoesNotContain(t.Requests, r => r.Url.StartsWith(Env.GamesApi));
+    }
+
+    [Fact]
+    public async Task LiveMakesAStreamWhenTheUserHasNone()
+    {
+        var (c, t) = await Client(f => f
+            .On("GET", Env.LiveApi + "/streams", 200, new List<object>())
+            .On("POST", Env.LiveApi + "/streams", 201, LiveStream()));
+        var s = await c.Live.GetStreamAsync("Runner");
+        var create = t.Requests.Last();
+        Assert.Equal("Runner", FakeTransport.JsonBody(create)["name"]);
+        Assert.Equal("Bearer user-at", Bearer(create));
+        Assert.Equal(Whip, s.WhipUrl);
+    }
+
+    [Fact]
+    public async Task LiveRefusesAStreamWithoutAWebRtcIngest()
+    {
+        var (c, _) = await Client(f => f.On("GET", Env.LiveApi + "/streams", 200, new List<object> { LiveStream(whip: null) }));
+        var e = await Assert.ThrowsAsync<TupicApiException>(() => c.Live.GetStreamAsync("Runner"));
+        Assert.Contains("WebRTC", e.Message);
+    }
+
+    [Fact]
+    public async Task PublishSendsTheOfferToWhipWithoutABearerAndKeepsTheKeyOutOfLogs()
+    {
+        var (c, t) = await Client(f => f.On("POST", Whip, _ => WhipAnswer(201, "/whip/live/ch-1/sk-secret/session-9")));
+        string logged = "";
+        TupicLog.Sink = m => logged += m + "\n";
+        var session = await c.Live.PublishAsync(Whip, "v=0 offer");
+        var req = t.Requests.Last();
+        Assert.Null(Bearer(req));
+        Assert.Equal("application/sdp", req.ContentType);
+        Assert.Equal("v=0 offer", Encoding.UTF8.GetString(req.Body));
+        Assert.Equal("v=0 answer", session.AnswerSdp);
+        Assert.Equal("https://live-stream.tupic.app/whip/live/ch-1/sk-secret/session-9", session.ResourceUrl);
+        Assert.DoesNotContain("sk-secret", logged);
+
+        t.On("DELETE", session.ResourceUrl, 200);
+        await c.Live.UnpublishAsync(session);
+        Assert.Equal("DELETE", t.Requests.Last().Method);
+        Assert.Null(Bearer(t.Requests.Last()));
+        Assert.DoesNotContain("sk-secret", logged);
+    }
+
+    [Fact]
+    public async Task PublishFailuresNeverQuoteTheWhipUrl()
     {
         var (c, _) = await Client(f => f
-            .On("POST", Env.GamesApi + "/tupiclive/streams/setup", 201, new Dictionary<string, object> { ["channel_id"] = "ch-1", ["stream_key"] = "k", ["rtmp_url"] = "r" })
-            .On("POST", Env.GamesApi + "/tupiclive/relay/start", 200)
-            .On("POST", Env.GamesApi + "/tupiclive/relay/chunk/ch-1", 409, new Dictionary<string, object> { ["error"] = "Relay is not active for this channel" })
-            .On("POST", Env.GamesApi + "/tupiclive/relay/stop", 200));
-        var live = await c.Live.StartAsync("Runner", "video/webm");
-        Assert.False(await live.SendChunkAsync(new byte[] { 1 }));
-        Assert.False(live.IsActive);
+            .On("POST", Whip, _ => WhipAnswer(409, null, "conflict at " + Whip))
+            .On("POST", "https://live-stream.tupic.app/whip/live/ch-1/no-location", _ => WhipAnswer(201, null)));
+        var busy = await Assert.ThrowsAsync<TupicApiException>(() => c.Live.PublishAsync(Whip, "v=0 offer"));
+        Assert.Equal(409, busy.Status);
+        Assert.DoesNotContain("sk-secret", busy.Message);
+        var noLocation = await Assert.ThrowsAsync<TupicApiException>(() =>
+            c.Live.PublishAsync("https://live-stream.tupic.app/whip/live/ch-1/no-location", "v=0 offer"));
+        Assert.Contains("Location", noLocation.Message);
+        await Assert.ThrowsAsync<ArgumentException>(() => c.Live.PublishAsync("http://live-stream.tupic.app/whip/x", "v=0 offer"));
+        await Assert.ThrowsAsync<ArgumentException>(() => c.Live.PublishAsync(Whip, " "));
     }
 }

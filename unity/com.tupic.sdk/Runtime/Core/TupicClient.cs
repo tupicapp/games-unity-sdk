@@ -35,7 +35,7 @@ namespace Tupic.Core
             Insights = new TupicInsights(env, api, gameId);
             Chain = new TupicChain(env, api);
             Assets = new TupicAssets(env, api, transport);
-            Live = new TupicLive(env, api, gameId);
+            Live = new TupicLive(env, api);
             Models = new TupicModels(env, api, gameId);
         }
     }

@@ -72,6 +72,7 @@ public class EnvironmentTests
         var dev = TupicEnvironment.Remote("development", "tupic.dev", allowRemote: true);
         dev.Validate();
         Assert.False(dev.AllowPasswordGrant);
+        Assert.Equal("https://api.tupic.dev/live/v3", dev.LiveApi);
     }
 
     [Fact]
