@@ -3,6 +3,13 @@
 All notable changes to the Tupic Game SDK. The format follows Keep a Changelog, and versions follow Semantic
 Versioning (tags `vMAJOR.MINOR.PATCH`).
 
+## [Unreleased]
+
+### Removed
+- **Breaking:** `TupicClient.Live` and `TupicLive`. They called games-core's Live relay (`/tupiclive/...`), which no
+  longer exists. Streaming to Tupic Live needs no SDK code now: on Tupic, the player presses Go live on the play page
+  and the play frame streams the game's canvas straight to Live, with games-core doing the WHIP signalling.
+
 ## [0.1.0] - 2026-11-22
 
 First version.

@@ -151,44 +151,4 @@ public class ServicesTests
         Assert.Equal("a1", back.Entries["player"].AssetId);
         Assert.Equal("Assets/Art/p.png", back.Entries["player"].SourcePath);
     }
-
-    // ── Live: the same bridge as the web engine (games-core relays to Live v3) ──
-    [Fact]
-    public async Task LiveSessionSetsUpRelaysChunksAndStops()
-    {
-        var (c, t) = await Client(f => f
-            .On("POST", Env.GamesApi + "/tupiclive/streams/setup", 201, new Dictionary<string, object>
-                { ["channel_id"] = "ch-1", ["stream_key"] = "ch-1/sk-secret", ["rtmp_url"] = "rtmp://host/live", ["stream_id"] = "s-1" })
-            .On("POST", Env.GamesApi + "/tupiclive/relay/start", 200)
-            .On("POST", Env.GamesApi + "/tupiclive/relay/chunk/ch-1", 200)
-            .On("POST", Env.GamesApi + "/tupiclive/relay/stop", 200));
-        string logged = "";
-        TupicLog.Sink = m => logged += m + "\n";
-        var live = await c.Live.StartAsync("Runner", "video/webm;codecs=vp8,opus");
-        await live.SendChunkAsync(new byte[] { 1, 2, 3 });
-        await live.StopAsync();
-        var start = FakeTransport.JsonBody(t.Requests.First(r => r.Url.EndsWith("/relay/start")));
-        Assert.Equal("ch-1/sk-secret", start["stream_key"]);
-        Assert.Equal("video/webm;codecs=vp8,opus", start["mime_type"]);
-        var chunk = t.Requests.First(r => r.Url.EndsWith("/relay/chunk/ch-1"));
-        Assert.Equal("video/webm;codecs=vp8,opus", chunk.Headers["X-TupicLive-Mime-Type"]);
-        Assert.Single(t.Requests.Where(r => r.Url.EndsWith("/relay/stop")));
-        Assert.DoesNotContain(t.Requests, r => r.Url.Contains("/programs/"));
-        Assert.DoesNotContain("sk-secret", logged);
-        await live.StopAsync(); // idempotent
-        Assert.Single(t.Requests.Where(r => r.Url.EndsWith("/relay/stop")));
-    }
-
-    [Fact]
-    public async Task ChunkAfterTheRelayStoppedEndsTheSession()
-    {
-        var (c, _) = await Client(f => f
-            .On("POST", Env.GamesApi + "/tupiclive/streams/setup", 201, new Dictionary<string, object> { ["channel_id"] = "ch-1", ["stream_key"] = "k", ["rtmp_url"] = "r" })
-            .On("POST", Env.GamesApi + "/tupiclive/relay/start", 200)
-            .On("POST", Env.GamesApi + "/tupiclive/relay/chunk/ch-1", 409, new Dictionary<string, object> { ["error"] = "Relay is not active for this channel" })
-            .On("POST", Env.GamesApi + "/tupiclive/relay/stop", 200));
-        var live = await c.Live.StartAsync("Runner", "video/webm");
-        Assert.False(await live.SendChunkAsync(new byte[] { 1 }));
-        Assert.False(live.IsActive);
-    }
 }

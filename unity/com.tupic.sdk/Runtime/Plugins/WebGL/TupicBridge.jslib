@@ -1,5 +1,5 @@
-// The Tupic play frame (games-core) sets window.__TUPIC_TOKEN (handed over by games-web), __TUPIC_GAME_ID and the
-// Live bridge. A Unity WebGL game reads them here, the same values a web game reads.
+// The Tupic play frame (games-core) sets window.__TUPIC_TOKEN (handed over by games-web), __TUPIC_GAME_ID and
+// __TUPIC_API_BASE. A Unity WebGL game reads them here, the same values a web game reads.
 mergeInto(LibraryManager.library, {
   TupicBridge_Get: function (namePtr) {
     var name = UTF8ToString(namePtr);
